@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>讓AI解決我的生活大小事_抽獎系統</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts 繁體中文清晰字體 Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #fff8f0 0%, #ffe8d6 100%);
+            color: #2d3748;
+            overflow-x: hidden;
+        }
+
+        /* 自訂捲軸樣式，讓名單捲動更美觀 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #f6ad55;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #dd6b20;
+        }
+
+        /* 轉盤指針動畫與陰影 */
+        .pointer-shadow {
+            filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
+            transform-origin: 50% 15%;
+            transition: transform 0.06s ease-out;
+        }
+        .pointer-tick {
+            transform: rotate(-18deg);
+        }
+
+        /* 中獎彈窗動畫 */
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* 按鈕立體感 */
+        .btn-3d {
+            transition: all 0.15s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.18);
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+        }
+        .btn-3d:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 隱藏的音訊元素 (循環播放) -->
+    <audio id="bgMusic" src="https://cch98879.github.io/AI/頒獎音樂.mp3" loop preload="auto"></audio>
+    <audio id="sfxApplause" src="https://cch98879.github.io/AI/拍手.mp3" loop preload="auto"></audio>
+
+    <!-- 頂部大標題 -->
+    <header class="w-full bg-gradient-to-r from-orange-500 via-amber-500 to-rose-500 text-white shadow-lg z-20">
+        <div class="max-w-[1600px] mx-auto px-4 py-3 md:py-4 flex items-center justify-between gap-2">
+            <!-- 左側收闔/展開按鈕 (桌機與手機共用) -->
+            <button id="toggleSidebarBtn" onclick="toggleLeftSidebar()"
+                class="bg-white/20 hover:bg-white/30 active:bg-white/40 text-white font-bold px-3 py-2 rounded-xl flex items-center gap-2 transition text-sm md:text-base whitespace-nowrap border border-white/30 shadow-sm">
+                <svg id="sidebarIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+                <span id="toggleSidebarText">收闔名單</span>
+            </button>
+
+            <!-- 網站主標題 -->
+            <h1 class="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black tracking-wide text-center drop-shadow-md flex-1">
+                🎉 讓AI解決我的生活大小事_抽獎系統 🎉
+            </h1>
+
+            <!-- 右側重設輔助按鈕占位/快捷 -->
+            <button onclick="openResetConfirmModal()" id="headerResetBtn"
+                class="bg-white/20 hover:bg-white/30 text-white font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition text-sm md:text-base whitespace-nowrap border border-white/30 shadow-sm"
+                title="重設名單與紀錄">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                <span class="hidden sm:inline">重設系統</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主要三欄式排版容器 -->
+    <main class="flex-1 w-full max-w-[1600px] mx-auto p-3 md:p-5 flex flex-col lg:flex-row gap-4 md:gap-5 relative">
+
+        <!-- 左側邊欄：學員名單管理 (可收闔/展開) -->
+        <aside id="leftSidebar"
+            class="w-full lg:w-80 xl:w-[340px] flex-shrink-0 bg-white rounded-2xl shadow-xl border-2 border-orange-100 flex flex-col overflow-hidden transition-all duration-300 max-h-[520px] lg:max-h-[calc(100vh-110px)]">
+            
+            <!-- 側邊欄標頭 -->
+            <div class="bg-orange-50 px-4 py-3 border-b-2 border-orange-100 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">📋</span>
+                    <h2 class="text-lg font-extrabold text-orange-900">學員名單</h2>
+                </div>
+                <div class="bg-orange-500 text-white font-black px-3 py-1 rounded-full text-sm shadow-sm">
+                    剩餘 <span id="remainingCount" class="text-base">26</span> 人
+                </div>
+            </div>
+
+            <!-- 新增學員表單 -->
+            <div class="p-3 bg-orange-50/50 border-b border-orange-100">
+                <form id="addParticipantForm" onsubmit="addParticipant(event)" class="flex gap-2">
+                    <input type="text" id="newParticipantInput" placeholder="輸入編號與姓名..."
+                        class="flex-1 px-3 py-2 text-base rounded-xl border-2 border-orange-200 focus:border-orange-500 focus:outline-none bg-white font-medium"
+                        autocomplete="off">
+                    <button type="submit" id="addParticipantBtn"
+                        class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-4 py-2 rounded-xl btn-3d whitespace-nowrap text-base">
+                        ＋ 新增
+                    </button>
+                </form>
+            </div>
+
+            <!-- 學員名單列表 -->
+            <div id="participantList" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <!-- JavaScript 動態渲染學員列表 -->
+            </div>
+        </aside>
+
+        <!-- 中間主區域：圓盤轉轉樂與控制列 -->
+        <section id="centerStage" class="flex-1 flex flex-col items-center justify-start gap-4 min-w-0">
+
+            <!-- 倒數計時器與狀態提示卡 -->
+            <div class="w-full max-w-3xl bg-white rounded-2xl shadow-lg border-2 border-amber-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl md:text-3xl">⏱️</span>
+                    <div>
+                        <div class="text-xs font-bold text-amber-700 uppercase tracking-wider">抽獎倒數計時</div>
+                        <div id="countdownDisplay" class="text-3xl sm:text-4xl font-black text-rose-600 tabular-nums tracking-tight leading-none">
+                            0.00 <span class="text-lg font-bold text-gray-500">秒</span>
+                        </div>
+                    </div>
+                </div>
+                <div id="statusBadge" class="px-4 py-1.5 rounded-full bg-amber-100 text-amber-900 font-bold text-sm sm:text-base border border-amber-300">
+                    準備就緒，請按下「隨機抽獎」
+                </div>
+            </div>
+
+            <!-- 圓盤轉轉樂容器 -->
+            <div class="w-full flex-1 flex items-center justify-center relative py-2 min-h-[340px]">
+                <div id="wheelWrapper" class="relative w-full max-w-[540px] aspect-square flex items-center justify-center transition-all duration-300">
+                    <!-- 頂部固定指針 -->
+                    <div id="wheelPointer" class="absolute -top-3 sm:-top-4 left-1/2 -translate-x-1/2 z-10 pointer-shadow">
+                        <svg width="48" height="56" viewBox="0 0 48 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M24 54L6 14C6 6.26801 14.0589 2 24 2C33.9411 2 42 6.26801 42 14L24 54Z" fill="#EF4444" stroke="#FFFFFF" stroke-width="3.5"/>
+                            <circle cx="24" cy="16" r="6" fill="#FDE047" stroke="#FFFFFF" stroke-width="2"/>
+                        </svg>
+                    </div>
+                    <!-- 轉盤畫布 -->
+                    <canvas id="wheelCanvas" class="w-full h-full rounded-full shadow-2xl border-8 border-white bg-white"></canvas>
+                    <!-- 中心裝飾按鈕 (點擊也可抽獎) -->
+                    <button id="centerSpinBtn" onclick="startLottery()"
+                        class="absolute w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-rose-500 to-orange-500 text-white font-black text-base sm:text-lg shadow-xl border-4 border-white flex items-center justify-center hover:scale-105 active:scale-95 transition z-10">
+                        抽獎
+                    </button>
+                </div>
+            </div>
+
+            <!-- 控制列：隨機抽獎、秒數設定、音樂與音效 -->
+            <div class="w-full max-w-4xl bg-white rounded-2xl shadow-xl border-2 border-orange-200 p-4 flex flex-col gap-4">
+                
+                <!-- 第一排：抽獎按鈕與倒數秒數 -->
+                <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+                    <button id="spinBtn" onclick="startLottery()"
+                        class="flex-1 sm:flex-none min-w-[200px] bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-600 hover:to-orange-600 text-white font-black text-xl sm:text-2xl px-8 py-3.5 rounded-2xl btn-3d flex items-center justify-center gap-2 tracking-wide">
+                        <span>🎲</span>
+                        <span>隨機抽獎</span>
+                    </button>
+
+                    <div class="flex items-center gap-2 bg-orange-50 px-4 py-2.5 rounded-2xl border-2 border-orange-200">
+                        <label for="durationInput" class="font-bold text-orange-900 text-base whitespace-nowrap">倒數秒數：</label>
+                        <input type="number" id="durationInput" value="5" min="1" max="60" step="1"
+                            class="w-20 text-center text-xl font-black text-rose-600 bg-white border-2 border-orange-300 rounded-xl py-1 focus:outline-none focus:border-rose-500">
+                        <span class="font-bold text-orange-900 text-base">秒</span>
+                    </div>
+                </div>
+
+                <!-- 分隔線 -->
+                <hr class="border-orange-100">
+
+                <!-- 第二排：頒獎音樂 與 拍手音效控制 -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <!-- 頒獎音樂控制組 -->
+                    <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+                        <button id="musicToggleBtn" onclick="toggleMusic()"
+                            class="bg-sky-500 hover:bg-sky-600 text-white font-bold px-4 py-2 rounded-xl btn-3d flex items-center gap-2 text-base whitespace-nowrap">
+                            <span id="musicIcon">🎵</span>
+                            <span id="musicText">播放音樂</span>
+                        </button>
+                        <div class="flex items-center gap-2 flex-1 min-w-[140px]">
+                            <span class="text-sky-800 text-sm font-bold whitespace-nowrap">音量</span>
+                            <input type="range" id="musicVolume" min="0" max="1" step="0.01" value="0.6" oninput="updateMusicVolume(this.value)"
+                                class="w-full accent-sky-500 cursor-pointer h-2.5 rounded-lg">
+                            <span id="musicVolLabel" class="text-sky-900 text-xs font-bold w-9 text-right">60%</span>
+                        </div>
+                    </div>
+
+                    <!-- 拍手音效控制組 -->
+                    <div class="bg-violet-50 border-2 border-violet-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+                        <button id="sfxToggleBtn" onclick="toggleSfx()"
+                            class="bg-violet-500 hover:bg-violet-600 text-white font-bold px-4 py-2 rounded-xl btn-3d flex items-center gap-2 text-base whitespace-nowrap">
+                            <span id="sfxIcon">👏</span>
+                            <span id="sfxText">播放音效</span>
+                        </button>
+                        <div class="flex items-center gap-2 flex-1 min-w-[140px]">
+                            <span class="text-violet-800 text-sm font-bold whitespace-nowrap">音量</span>
+                            <input type="range" id="sfxVolume" min="0" max="1" step="0.01" value="0.7" oninput="updateSfxVolume(this.value)"
+                                class="w-full accent-violet-500 cursor-pointer h-2.5 rounded-lg">
+                            <span id="sfxVolLabel" class="text-violet-900 text-xs font-bold w-9 text-right">70%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 右側邊欄：中獎名單紀錄 -->
+        <aside class="w-full lg:w-72 xl:w-80 flex-shrink-0 bg-white rounded-2xl shadow-xl border-2 border-rose-100 flex flex-col overflow-hidden max-h-[450px] lg:max-h-[calc(100vh-110px)]">
+            <!-- 標頭 -->
+            <div class="bg-rose-50 px-4 py-3 border-b-2 border-rose-100 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🏆</span>
+                    <h2 class="text-lg font-extrabold text-rose-900">中獎名單</h2>
+                </div>
+                <div class="bg-rose-500 text-white font-black px-3 py-1 rounded-full text-sm shadow-sm">
+                    已抽 <span id="winnerCount" class="text-base">0</span> 人
+                </div>
+            </div>
+
+            <!-- 中獎名單列表 (最新在最上方) -->
+            <div id="winnerList" class="flex-1 overflow-y-auto p-3 space-y-2.5">
+                <div id="emptyWinnerHint" class="text-center text-gray-400 py-10 font-medium text-base">
+                    尚無中獎紀錄<br>按下「隨機抽獎」開始！
+                </div>
+            </div>
+
+            <!-- 底部重設輔助按鈕 -->
+            <div class="p-3 bg-rose-50/50 border-t border-rose-100">
+                <button id="resetBtn" onclick="openResetConfirmModal()"
+                    class="w-full bg-white hover:bg-rose-100 text-rose-700 font-bold py-2.5 px-4 rounded-xl border-2 border-rose-200 transition flex items-center justify-center gap-2 text-sm sm:text-base">
+                    <span>🔄</span>
+                    <span>重設名單 / 清空中獎紀錄</span>
+                </button>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 全螢幕彩帶動畫畫布 -->
+    <canvas id="confettiCanvas" class="fixed inset-0 pointer-events-none z-40"></canvas>
+
+    <!-- 中獎慶祝彈窗 -->
+    <div id="winnerModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl border-4 border-amber-400 animate-pop-in relative overflow-hidden">
+            <div class="text-6xl mb-3 animate-bounce">🎊</div>
+            <div class="text-amber-600 font-extrabold text-xl tracking-wider mb-1">恭喜中獎！</div>
+            <div id="modalWinnerName" class="text-4xl sm:text-5xl font-black text-rose-600 my-4 py-3 px-4 bg-rose-50 rounded-2xl border-2 border-rose-200 break-words">
+                01王麗珠
+            </div>
+            <p class="text-gray-600 font-medium text-base mb-6">
+                已自動加入右側「中獎名單」，並從抽獎池中移除。
+            </p>
+            <button onclick="closeWinnerModal()"
+                class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-xl py-3.5 rounded-2xl btn-3d">
+                太棒了！繼續抽獎
+            </button>
+        </div>
+    </div>
+
+    <!-- 重設確認彈窗 (取代 alert/confirm) -->
+    <div id="resetModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border-2 border-gray-200 animate-pop-in">
+            <div class="text-5xl mb-3">⚠️</div>
+            <h3 class="text-2xl font-black text-gray-800 mb-2">確定要重設嗎？</h3>
+            <p class="text-gray-600 font-medium mb-6">
+                這將會清空中獎紀錄，並將學員名單恢復為預設的 26 位學員。
+            </p>
+            <div class="flex gap-3">
+                <button onclick="closeResetModal()"
+                    class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold py-3 rounded-xl transition text-base">
+                    取消
+                </button>
+                <button onclick="confirmResetSystem()"
+                    class="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-bold py-3 rounded-xl btn-3d text-base">
+                    確定重設
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 簡易訊息提示框 (Toast) -->
+    <div id="toastMsg" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white font-bold px-6 py-3 rounded-full shadow-2xl z-50 hidden transition-opacity duration-300 text-base whitespace-nowrap">
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 預設資料與狀態管理
+        // ==========================================
+        const DEFAULT_PARTICIPANTS = [
+            "01王麗珠", "02林雅慧", "03許芳榛", "04曾玉美", "05黃鳳庭",
+            "06王淑貞", "07黃秋香", "08林麗華", "09鄭健彰", "10楊秀姝",
+            "11陳秀蓉", "12林筱雲", "13林奕儒", "14謝幸吟", "15許惠",
+            "16粘麗莉", "17莊欽章", "18施惠蓁", "19曾昭銘", "20廖德昭",
+            "21李森平", "22陸曉蘭", "23林科鋐", "24高士弘", "25施慧玲",
+            "26孫連雲"
+        ];
+
+        // 鮮明高對比度配色，適合各年齡層閱讀
+        const SLICE_COLORS = [
+            "#FF6B6B", "#FF9F43", "#FECA57", "#1DD1A1", "#00D2D3",
+            "#54A0FF", "#5F27CD", "#FF9FF3", "#EE5253", "#10AC84",
+            "#2E86DE", "#F368E0", "#FF7F50", "#20BF6B"
+        ];
+
+        let participants = [...DEFAULT_PARTICIPANTS];
+        let winners = []; // { name, time, order }
+        let isSpinning = false;
+        let currentRotation = 0; // 目前轉盤旋轉弧度
+        let isSidebarOpen = true;
+
+        // 音訊控制狀態
+        let audioCtx = null;
+        let lastSliceIndex = -1;
+
+        // ==========================================
+        // 2. Web Audio API 指針撥動音效 (Tick Sound)
+        // ==========================================
+        function initAudioContext() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) {
+                    audioCtx = new AudioContext();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTickSound() {
+            if (!audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(920, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(300, audioCtx.currentTime + 0.04);
+
+                gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.045);
+
+                // 指針輕微彈跳視覺效果
+                const pointer = document.getElementById('wheelPointer');
+                pointer.classList.add('pointer-tick');
+                setTimeout(() => pointer.classList.remove('pointer-tick'), 45);
+            } catch (e) {
+                // 忽略瀏覽器音訊限制錯誤
+            }
+        }
+
+        // ==========================================
+        // 3. 提示訊息 (Toast)
+        // ==========================================
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toastMsg');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2600);
+        }
+
+        // ==========================================
+        // 4. 左側學員名單管理與收闔
+        // ==========================================
+        function toggleLeftSidebar() {
+            const sidebar = document.getElementById('leftSidebar');
+            const toggleText = document.getElementById('toggleSidebarText');
+            const wheelWrapper = document.getElementById('wheelWrapper');
+
+            isSidebarOpen = !isSidebarOpen;
+            if (isSidebarOpen) {
+                sidebar.classList.remove('hidden');
+                toggleText.textContent = '收闔名單';
+                wheelWrapper.classList.remove('max-w-[660px]');
+                wheelWrapper.classList.add('max-w-[540px]');
+            } else {
+                sidebar.classList.add('hidden');
+                toggleText.textContent = '展開名單';
+                wheelWrapper.classList.remove('max-w-[540px]');
+                wheelWrapper.classList.add('max-w-[660px]');
+            }
+            // 等待版面更新後重繪轉盤以維持最高清晰度
+            setTimeout(() => drawWheel(), 50);
+        }
+
+        function renderParticipantList() {
+            const listEl = document.getElementById('participantList');
+            const countEl = document.getElementById('remainingCount');
+            countEl.textContent = participants.length;
+
+            if (participants.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center text-gray-400 py-8 font-medium">
+                        目前沒有剩餘學員<br>請新增學員或重設名單
+                    </div>`;
+                return;
+            }
+
+            listEl.innerHTML = participants.map((name, idx) => `
+                <div class="flex items-center justify-between gap-2 bg-orange-50/70 hover:bg-orange-100/80 border border-orange-200 px-3 py-2 rounded-xl transition">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-3.5 h-3.5 rounded-full flex-shrink-0 border border-white shadow-sm" style="background-color: ${SLICE_COLORS[idx % SLICE_COLORS.length]}"></span>
+                        <span class="font-bold text-gray-800 text-base truncate" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                    </div>
+                    <button onclick="removeParticipant(${idx})" ${isSpinning ? 'disabled' : ''}
+                        class="text-rose-500 hover:text-white hover:bg-rose-500 font-bold text-sm px-2.5 py-1 rounded-lg border border-rose-200 transition flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed">
+                        刪除
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addParticipant(event) {
+            event.preventDefault();
+            if (isSpinning) {
+                showToast('抽獎進行中，請稍候再編輯名單！');
+                return;
+            }
+            const input = document.getElementById('newParticipantInput');
+            const name = input.value.trim();
+            if (!name) {
+                showToast('請輸入學員名稱！');
+                return;
+            }
+            participants.push(name);
+            input.value = '';
+            renderParticipantList();
+            drawWheel();
+            showToast(`已新增「${name}」`);
+
+            // 捲動到底部方便看到剛新增的項目
+            const listEl = document.getElementById('participantList');
+            listEl.scrollTop = listEl.scrollHeight;
+        }
+
+        function removeParticipant(index) {
+            if (isSpinning) {
+                showToast('抽獎進行中，無法刪除學員！');
+                return;
+            }
+            const removed = participants.splice(index, 1)[0];
+            renderParticipantList();
+            drawWheel();
+            showToast(`已刪除「${removed}」`);
+        }
+
+        // ==========================================
+        // 5. 右側中獎名單渲染
+        // ==========================================
+        function renderWinnerList() {
+            const listEl = document.getElementById('winnerList');
+            const countEl = document.getElementById('winnerCount');
+            countEl.textContent = winners.length;
+
+            if (winners.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center text-gray-400 py-10 font-medium text-base">
+                        尚無中獎紀錄<br>按下「隨機抽獎」開始！
+                    </div>`;
+                return;
+            }
+
+            // winners 陣列中最新中獎者在 index 0
+            listEl.innerHTML = winners.map((w, idx) => `
+                <div class="bg-gradient-to-r ${idx === 0 ? 'from-amber-100 to-rose-100 border-amber-400 ring-2 ring-amber-200' : 'from-rose-50 to-white border-rose-200'} border-2 rounded-xl p-3 flex items-center justify-between gap-2 shadow-sm">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-8 h-8 rounded-full ${idx === 0 ? 'bg-amber-500' : 'bg-rose-500'} text-white font-black text-sm flex items-center justify-center flex-shrink-0 shadow-sm">
+                            ${w.order}
+                        </span>
+                        <div class="min-w-0">
+                            <div class="font-black text-gray-900 text-lg truncate">${escapeHtml(w.name)}</div>
+                            <div class="text-xs font-medium text-gray-500">${w.time}</div>
+                        </div>
+                    </div>
+                    ${idx === 0 ? '<span class="bg-rose-500 text-white text-xs font-black px-2 py-0.5 rounded-full flex-shrink-0">最新</span>' : ''}
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // 6. HTML5 Canvas 圓盤轉轉樂繪製
+        // ==========================================
+        const wheelCanvas = document.getElementById('wheelCanvas');
+        const wheelCtx = wheelCanvas.getContext('2d');
+
+        function drawWheel() {
+            const container = document.getElementById('wheelWrapper');
+            const size = Math.max(container.clientWidth, 300);
+            const dpr = window.devicePixelRatio || 1;
+
+            wheelCanvas.width = size * dpr;
+            wheelCanvas.height = size * dpr;
+            wheelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const cx = size / 2;
+            const cy = size / 2;
+            const radius = size / 2 - 6;
+
+            wheelCtx.clearRect(0, 0, size, size);
+
+            if (participants.length === 0) {
+                wheelCtx.beginPath();
+                wheelCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+                wheelCtx.fillStyle = '#f3f4f6';
+                wheelCtx.fill();
+                wheelCtx.fillStyle = '#9ca3af';
+                wheelCtx.font = `bold ${Math.max(16, size * 0.045)}px "Noto Sans TC", sans-serif`;
+                wheelCtx.textAlign = 'center';
+                wheelCtx.textBaseline = 'middle';
+                wheelCtx.fillText('請先新增學員名單', cx, cy - 30);
+                return;
+            }
+
+            const count = participants.length;
+            const sliceAngle = (Math.PI * 2) / count;
+
+            for (let i = 0; i < count; i++) {
+                const startAngle = currentRotation + i * sliceAngle;
+                const endAngle = startAngle + sliceAngle;
+
+                // 繪製扇形
+                wheelCtx.beginPath();
+                wheelCtx.moveTo(cx, cy);
+                wheelCtx.arc(cx, cy, radius, startAngle, endAngle);
+                wheelCtx.closePath();
+                wheelCtx.fillStyle = SLICE_COLORS[i % SLICE_COLORS.length];
+                wheelCtx.fill();
+
+                // 扇形邊框線條
+                wheelCtx.strokeStyle = '#ffffff';
+                wheelCtx.lineWidth = Math.max(1.5, count > 20 ? 1.5 : 2.5);
+                wheelCtx.stroke();
+
+                // 繪製學員文字 (由外往內排列，確保 26 位都能清晰辨識)
+                wheelCtx.save();
+                wheelCtx.translate(cx, cy);
+                wheelCtx.rotate(startAngle + sliceAngle / 2);
+
+                wheelCtx.textAlign = 'right';
+                wheelCtx.textBaseline = 'middle';
+                wheelCtx.fillStyle = '#ffffff';
+
+                // 依據人數與畫布大小動態調整字級
+                const maxFontSize = Math.floor(radius * 0.085);
+                const sliceChord = Math.max(10, radius * Math.sin(sliceAngle / 2) * 1.6);
+                const fontSize = Math.max(11, Math.min(maxFontSize, sliceChord, 20));
+                wheelCtx.font = `900 ${fontSize}px "Noto Sans TC", sans-serif`;
+
+                // 加上文字陰影提高對比度
+                wheelCtx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+                wheelCtx.shadowBlur = 4;
+                wheelCtx.shadowOffsetX = 1;
+                wheelCtx.shadowOffsetY = 1;
+
+                const text = participants[i];
+                wheelCtx.fillText(text, radius - 14, 0);
+                wheelCtx.restore();
+            }
+
+            // 外圈修飾環
+            wheelCtx.beginPath();
+            wheelCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+            wheelCtx.strokeStyle = '#ffffff';
+            wheelCtx.lineWidth = 4;
+            wheelCtx.stroke();
+        }
+
+        // 計算目前頂部指針 (-Math.PI / 2) 指到哪一個學員索引
+        function getPointerIndex(rotation) {
+            const count = participants.length;
+            if (count === 0) return -1;
+            const sliceAngle = (Math.PI * 2) / count;
+            // 頂部指針角度為 -90 度 (3*PI/2)
+            let normalized = (-Math.PI / 2 - rotation) % (Math.PI * 2);
+            if (normalized < 0) normalized += Math.PI * 2;
+            return Math.floor(normalized / sliceAngle) % count;
+        }
+
+        // ==========================================
+        // 7. 物理加減速旋轉與精確倒數至 0.00 秒
+        // ==========================================
+        function setControlsLocked(locked) {
+            document.getElementById('spinBtn').disabled = locked;
+            document.getElementById('centerSpinBtn').disabled = locked;
+            document.getElementById('durationInput').disabled = locked;
+            document.getElementById('newParticipantInput').disabled = locked;
+            document.getElementById('addParticipantBtn').disabled = locked;
+            document.getElementById('resetBtn').disabled = locked;
+            document.getElementById('headerResetBtn').disabled = locked;
+            renderParticipantList();
+        }
+
+        // 物理加減速曲線：前段加速 (Ease-in)，後段平滑減速 (Ease-out)
+        function customEaseInOut(t) {
+            if (t < 0.2) {
+                // 前 20% 時間加速啟動
+                const p = t / 0.2;
+                return 0.12 * p * p;
+            } else {
+                // 後 80% 時間物理減速停止
+                const p = (t - 0.2) / 0.8;
+                return 0.12 + 0.88 * (1 - Math.pow(1 - p, 3.6));
+            }
+        }
+
+        function startLottery() {
+            if (isSpinning) return;
+            if (participants.length === 0) {
+                showToast('名單已空！請先新增學員或重設系統。');
+                return;
+            }
+
+            // 取得倒數秒數 (1~60 秒)
+            const durationInput = document.getElementById('durationInput');
+            let durationSec = parseFloat(durationInput.value);
+            if (isNaN(durationSec) || durationSec < 1) {
+                durationSec = 1;
+                durationInput.value = 1;
+            } else if (durationSec > 60) {
+                durationSec = 60;
+                durationInput.value = 60;
+            }
+
+            initAudioContext();
+            isSpinning = true;
+            setControlsLocked(true);
+
+            const statusBadge = document.getElementById('statusBadge');
+            statusBadge.textContent = '🎯 轉盤加速抽獎中，請屏息以待...';
+            statusBadge.className = 'px-4 py-1.5 rounded-full bg-rose-100 text-rose-800 font-bold text-sm sm:text-base border border-rose-300 animate-pulse';
+
+            // 隨機決定本回合中獎者
+            const winnerIndex = Math.floor(Math.random() * participants.length);
+            const sliceAngle = (Math.PI * 2) / participants.length;
+
+            // 計算目標停止角度，讓 winnerIndex 的扇形中央 (含隨機微偏移) 對齊頂部指針 (-PI/2)
+            const randomOffset = (Math.random() * 0.6 - 0.3) * sliceAngle;
+            const targetAngleOnWheel = winnerIndex * sliceAngle + sliceAngle / 2 + randomOffset;
+            let desiredFinalRotation = -Math.PI / 2 - targetAngleOnWheel;
+
+            // 依據秒數給予足夠的總旋轉圈數，確保物理動態感十足
+            const minSpins = Math.max(5, Math.floor(durationSec * 1.6));
+            const startRotation = currentRotation;
+            let deltaRotation = (desiredFinalRotation - startRotation) % (Math.PI * 2);
+            if (deltaRotation < 0) deltaRotation += Math.PI * 2;
+            const totalRotation = minSpins * Math.PI * 2 + deltaRotation;
+
+            const totalDurationMs = durationSec * 1000;
+            const startTime = performance.now();
+            const countdownEl = document.getElementById('countdownDisplay');
+            lastSliceIndex = getPointerIndex(currentRotation);
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / totalDurationMs, 1);
+
+                // 更新倒數計時器顯示 (精確到小數點後兩位)
+                const remainingSec = Math.max(0, (totalDurationMs - elapsed) / 1000);
+                countdownEl.innerHTML = `${remainingSec.toFixed(2)} <span class="text-lg font-bold text-gray-500">秒</span>`;
+
+                // 計算轉盤新角度
+                const easedProgress = customEaseInOut(progress);
+                currentRotation = startRotation + totalRotation * easedProgress;
+
+                // 檢查是否跨越扇形邊界，若是則發出指針撥動音效
+                const currentSliceIndex = getPointerIndex(currentRotation);
+                if (currentSliceIndex !== lastSliceIndex) {
+                    playTickSound();
+                    lastSliceIndex = currentSliceIndex;
+                }
+
+                drawWheel();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    // 精確停止在 0.00 秒
+                    countdownEl.innerHTML = `0.00 <span class="text-lg font-bold text-gray-500">秒</span>`;
+                    finalizeWinner(winnerIndex);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        function finalizeWinner(winnerIndex) {
+            const winnerName = participants[winnerIndex];
+            const now = new Date();
+            const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+
+            // 1. 加入右側中獎名單 (最新在最上方)
+            winners.unshift({
+                name: winnerName,
+                time: timeStr,
+                order: winners.length + 1
+            });
+
+            // 2. 從左側名單與中間轉盤移除
+            participants.splice(winnerIndex, 1);
+
+            // 3. 更新狀態與介面
+            isSpinning = false;
+            setControlsLocked(false);
+            renderParticipantList();
+            renderWinnerList();
+            drawWheel();
+
+            const statusBadge = document.getElementById('statusBadge');
+            statusBadge.textContent = `🎉 恭喜「${winnerName}」中獎！`;
+            statusBadge.className = 'px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-sm sm:text-base border border-emerald-300';
+
+            // 4. 顯示中獎慶祝視窗與彩帶動畫
+            document.getElementById('modalWinnerName').textContent = winnerName;
+            const modal = document.getElementById('winnerModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            launchConfetti();
+        }
+
+        function closeWinnerModal() {
+            const modal = document.getElementById('winnerModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // ==========================================
+        // 8. 頒獎音樂 & 拍手音效控制 (循環 + 音量)
+        // ==========================================
+        const bgMusic = document.getElementById('bgMusic');
+        const sfxApplause = document.getElementById('sfxApplause');
+        let isMusicPlaying = false;
+        let isSfxPlaying = false;
+
+        bgMusic.volume = 0.6;
+        sfxApplause.volume = 0.7;
+
+        function toggleMusic() {
+            const btnText = document.getElementById('musicText');
+            const btnIcon = document.getElementById('musicIcon');
+            const btn = document.getElementById('musicToggleBtn');
+
+            if (isMusicPlaying) {
+                bgMusic.pause();
+                isMusicPlaying = false;
+                btnText.textContent = '播放音樂';
+                btnIcon.textContent = '🎵';
+                btn.classList.remove('bg-sky-700');
+                btn.classList.add('bg-sky-500');
+            } else {
+                bgMusic.play().then(() => {
+                    isMusicPlaying = true;
+                    btnText.textContent = '關閉音樂';
+                    btnIcon.textContent = '⏸️';
+                    btn.classList.remove('bg-sky-500');
+                    btn.classList.add('bg-sky-700');
+                }).catch(() => {
+                    showToast('音樂播放失敗，請檢查網路連線或瀏覽器權限。');
+                });
+            }
+        }
+
+        function updateMusicVolume(val) {
+            bgMusic.volume = parseFloat(val);
+            document.getElementById('musicVolLabel').textContent = `${Math.round(val * 100)}%`;
+        }
+
+        function toggleSfx() {
+            const btnText = document.getElementById('sfxText');
+            const btnIcon = document.getElementById('sfxIcon');
+            const btn = document.getElementById('sfxToggleBtn');
+
+            if (isSfxPlaying) {
+                sfxApplause.pause();
+                isSfxPlaying = false;
+                btnText.textContent = '播放音效';
+                btnIcon.textContent = '👏';
+                btn.classList.remove('bg-violet-700');
+                btn.classList.add('bg-violet-500');
+            } else {
+                sfxApplause.play().then(() => {
+                    isSfxPlaying = true;
+                    btnText.textContent = '關閉音效';
+                    btnIcon.textContent = '⏸️';
+                    btn.classList.remove('bg-violet-500');
+                    btn.classList.add('bg-violet-700');
+                }).catch(() => {
+                    showToast('音效播放失敗，請檢查網路連線或瀏覽器權限。');
+                });
+            }
+        }
+
+        function updateSfxVolume(val) {
+            sfxApplause.volume = parseFloat(val);
+            document.getElementById('sfxVolLabel').textContent = `${Math.round(val * 100)}%`;
+        }
+
+        // ==========================================
+        // 9. 重設系統功能
+        // ==========================================
+        function openResetConfirmModal() {
+            if (isSpinning) return;
+            const modal = document.getElementById('resetModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('resetModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmResetSystem() {
+            participants = [...DEFAULT_PARTICIPANTS];
+            winners = [];
+            currentRotation = 0;
+            document.getElementById('countdownDisplay').innerHTML = `0.00 <span class="text-lg font-bold text-gray-500">秒</span>`;
+            const statusBadge = document.getElementById('statusBadge');
+            statusBadge.textContent = '準備就緒，請按下「隨機抽獎」';
+            statusBadge.className = 'px-4 py-1.5 rounded-full bg-amber-100 text-amber-900 font-bold text-sm sm:text-base border border-amber-300';
+
+            renderParticipantList();
+            renderWinnerList();
+            drawWheel();
+            closeResetModal();
+            showToast('系統已重設，26 位學員名單已恢復！');
+        }
+
+        // ==========================================
+        // 10. 中獎慶祝彩帶動畫 (Canvas Confetti)
+        // ==========================================
+        const confettiCanvas = document.getElementById('confettiCanvas');
+        const confettiCtx = confettiCanvas.getContext('2d');
+        let confettiParticles = [];
+        let confettiAnimating = false;
+
+        function launchConfetti() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+            confettiParticles = [];
+
+            const colors = ['#FF6B6B', '#FFD93D', '#6BCB77', '#4D96FF', '#FF9F43', '#C56CF0'];
+            for (let i = 0; i < 160; i++) {
+                confettiParticles.push({
+                    x: Math.random() * confettiCanvas.width,
+                    y: Math.random() * -confettiCanvas.height * 0.5,
+                    w: Math.random() * 12 + 6,
+                    h: Math.random() * 8 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speedY: Math.random() * 4 + 3,
+                    speedX: Math.random() * 4 - 2,
+                    rotation: Math.random() * 360,
+                    rotationSpeed: Math.random() * 10 - 5
+                });
+            }
+
+            if (!confettiAnimating) {
+                confettiAnimating = true;
+                updateConfetti();
+            }
+        }
+
+        function updateConfetti() {
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            let alive = false;
+
+            for (const p of confettiParticles) {
+                p.y += p.speedY;
+                p.x += p.speedX;
+                p.rotation += p.rotationSpeed;
+
+                if (p.y < confettiCanvas.height + 20) {
+                    alive = true;
+                }
+
+                confettiCtx.save();
+                confettiCtx.translate(p.x, p.y);
+                confettiCtx.rotate((p.rotation * Math.PI) / 180);
+                confettiCtx.fillStyle = p.color;
+                confettiCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                confettiCtx.restore();
+            }
+
+            if (alive) {
+                requestAnimationFrame(updateConfetti);
+            } else {
+                confettiAnimating = false;
+                confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            }
+        }
+
+        // 工具函式：防止 XSS
+        function escapeHtml(str) {
+            return str.replace(/&/g, "&amp;")
+                      .replace(/</g, "&lt;")
+                      .replace(/>/g, "&gt;")
+                      .replace(/"/g, "&quot;")
+                      .replace(/'/g, "&#039;");
+        }
+
+        // 視窗縮放時重新繪製轉盤
+        window.addEventListener('resize', () => {
+            drawWheel();
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        });
+
+        // 初始化頁面
+        window.onload = function () {
+            renderParticipantList();
+            renderWinnerList();
+            drawWheel();
+        };
+    </script>
+</body>
+</html>
